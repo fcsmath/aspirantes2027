@@ -146,6 +146,11 @@ function montarDados_(amb) {
   // ── Drive ────────────────────────────────────────────────────
   const porDisciplina = {};
   const idsVistos = {};
+  // Arquivo marcado "não" na aba materiais fica escondido, mesmo estando no Drive
+  const linhasMateriais = linhas_(ss, 'materiais');
+  linhasMateriais.forEach(function (r) {
+    if (r.id && /^n[aã]o$/i.test(r.ativo || '')) idsVistos[r.id.trim()] = true;
+  });
   try {
     const raiz = DriveApp.getFolderById(amb.pasta);
     const pastas = raiz.getFolders();
@@ -180,7 +185,7 @@ function montarDados_(amb) {
   }
 
   // ── Materiais antigos da planilha ────────────────────────────
-  linhas_(ss, 'materiais').forEach(function (r) {
+  linhasMateriais.forEach(function (r) {
     if (!r.materia || !r.nome || !r.id) return;
     if ((r.ativo || '').toLowerCase() === 'nao' || (r.ativo || '').toLowerCase() === 'não') return;
     const id = slug_(r.materia);
