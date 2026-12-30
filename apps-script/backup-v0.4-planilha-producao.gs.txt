@@ -1,0 +1,104 @@
+// Cópia do script que estava na planilha de produção antes da v1.1 (30/12/2026).
+// Guardado só como referência: não é usado pelo portal.
+
+function onEdit(e) {
+  var aba = e.source.getActiveSheet();
+  var linha = e.range.getRow();
+  var coluna = e.range.getColumn();
+  var agora = new Date();
+  var formato = Utilities.formatDate(agora, 'America/Recife', 'dd/MM/yyyy HH:mm');
+
+  if (aba.getName() === 'avisos') {
+    if (coluna !== 1 || linha === 1) return;
+    aba.getRange(linha, 3).setValue(formato);
+  }
+
+  if (aba.getName() === 'materiais') {
+    if (coluna !== 1 || linha === 1) return;
+    aba.getRange(linha, 5).setValue(formato);
+  }
+}
+
+// ── CONFIG ──────────────────────────────────────────────
+const ID_PASTA = '1aXj39m_1eyd3kmlQTYdfSUPXZx2gZt2E';
+
+const MAPA_PASTAS = {
+  'fluidos':     'fluidos',
+  'direito':     'direito',
+  'estatistica': 'estatistica',
+  'fisica':      'fisica',
+  'ensino':      'ensino',
+  'estruturais': 'estruturais',
+  'incendio2':   'incendio2',
+  'comunicacao': 'comunicacao',
+};
+
+// ── FUNÇÃO PRINCIPAL ─────────────────────────────────────
+function importarArquivosDrive() {
+  const ss    = SpreadsheetApp.getActiveSpreadsheet();
+  const aba   = ss.getSheetByName('materiais');
+  const pasta = DriveApp.getFolderById(ID_PASTA);
+
+  const dados          = aba.getDataRange().getValues();
+  const idsCadastrados = new Set(dados.slice(1).map(r => String(r[3]).trim()));
+
+  const subpastas = pasta.getFolders();
+  let adicionados = 0;
+
+  while (subpastas.hasNext()) {
+    const subpasta     = subpastas.next();
+    const nomeSubpasta = subpasta.getName().toLowerCase().trim();
+    const materia      = MAPA_PASTAS[nomeSubpasta];
+
+    if (!materia) continue;
+
+    const arquivos = subpasta.getFiles();
+
+    while (arquivos.hasNext()) {
+      const arquivo = arquivos.next();
+      const id      = arquivo.getId();
+
+      if (idsCadastrados.has(id)) continue;
+
+      const nome = arquivo.getName().replace(/\.[^/.]+$/, '');
+      const tipo = detectarTipo(arquivo);
+      const data = Utilities.formatDate(
+        new Date(), 'America/Recife', 'dd/MM/yyyy HH:mm'
+      );
+
+      aba.appendRow([materia, nome, tipo, id, data, 'sim']);
+      idsCadastrados.add(id);
+      adicionados++;
+    }
+  }
+
+  const msg = adicionados > 0
+    ? `✅ ${adicionados} arquivo(s) importado(s) com sucesso!`
+    : `ℹ️ Nenhum arquivo novo encontrado.`;
+
+  SpreadsheetApp.getUi().alert(msg);
+}
+
+// ── DETECTAR TIPO PELO MIME ──────────────────────────────
+function detectarTipo(arquivo) {
+  const mime = arquivo.getMimeType();
+  if (mime === MimeType.PDF)                   return 'PDF';
+  if (mime === MimeType.MICROSOFT_WORD ||
+      mime === MimeType.MICROSOFT_WORD_LEGACY) return 'Docx';
+  if (mime === MimeType.MICROSOFT_POWERPOINT)  return 'Apresentação PPT';
+  if (mime === MimeType.GOOGLE_SLIDES)         return 'Apresentação';
+  if (mime === MimeType.GOOGLE_SHEETS)         return 'Planilha';
+  if (mime === MimeType.MICROSOFT_EXCEL)       return 'Planilha';
+  if (mime === MimeType.PLAIN_TEXT)            return 'Txt';
+  if (mime === MimeType.JPEG ||
+      mime === MimeType.PNG)                   return 'Imagem';
+  return 'Arquivo';
+}
+
+// ── MENU NA PLANILHA ─────────────────────────────────────
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('📂 Drive')
+    .addItem('Importar arquivos novos', 'importarArquivosDrive')
+    .addToUi();
+}
